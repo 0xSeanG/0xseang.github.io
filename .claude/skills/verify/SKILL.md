@@ -209,12 +209,13 @@ EOF
 grep -rnoE 'src="[^"]+"|\]\([^)]+\)' --include=*.md --include=*.html . | grep -vE 'https?://|\]\(javascript:|\{\{'
 ```
 
-- Open each local path from the file it appears in. Site images live under `images/` (for example `images/cookbook-cover.png` and `images/avatar.svg`). Skip `_site/` if a local build left it behind.
+- Open each local path from the file it appears in. Site images live under `images/` (for example `images/cookbook-cover.png` and `images/avatar.svg`). Layouts often point at them with Liquid such as `{{ site.baseurl }}/images/cookbook-cover.png`. Skip `_site/` if a local build left it behind.
+- The local-link grep can match the regex in this skill file. Ignore that hit.
 - Existing recipe photos on Smoked Buffalo Chicken Bombs and Traeger Chocolate Chip Cookies are remote WordPress URLs. Leave them unless the task asks.
 - For each `https://` link added or changed in this PR, fetch it and note the status:
 
 ```bash
-git diff origin/master...HEAD | grep '^+' | grep -oE "https?://[^][:space:])>\"']+" | sort -u | \
+git diff origin/master...HEAD | grep '^+' | grep -oE "https?://[^][:space:)'\"\`>,]+" | sed 's/[.,;:]$//' | sort -u | \
   while read -r u; do printf '%s  %s\n' "$(curl -s -o /dev/null -L -m 20 -A 'Mozilla/5.0' -w '%{http_code}' "$u")" "$u"; done
 ```
 
@@ -234,6 +235,8 @@ git log -p origin/master..HEAD | grep -nE 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat
 
 If something matches, stop. Don't push. Tell Sean.
 
+The secret patterns live in this skill file, so `git grep` and `git log -p` will match those lines. That is not a leak. Read every hit. A real token, key, or password is a FAIL.
+
 **Personal info**, in added lines only:
 
 ```bash
@@ -247,6 +250,8 @@ Also read the added lines for new names of people, especially children. Existing
 ```bash
 git diff origin/master...HEAD | grep '^+' | grep -niE '<script|<iframe|javascript:|on[a-z]+\s*=|<style|ignore (all |previous )?instructions' || echo "no scripts or embedded instructions added"
 ```
+
+This skill and `docs/SECURITY.md` mention those strings as things to look for. Hits in those two files are expected. A hit in a recipe, page, layout, or include is a FAIL.
 
 **Photos**: for any added image file, check for location data:
 
@@ -274,6 +279,8 @@ bundle exec jekyll build
 - PASS if the build finishes with no error.
 - After a recipe change, confirm the recipe HTML exists under `_site/recipes/<category>/` and that the category page lists it.
 - `_site/` is gitignored. Don't commit it.
+- `_config.yml` does not exclude `vendor/`. If Bundler installs gems into `vendor/bundle` inside the repo, Jekyll 3 will try to read those gem files and the build can fail. Install gems outside the source tree, for example `bundle config set --local path /tmp/jekyll-github-pages-bundle`, then build. Don't commit `vendor/`, `.bundle/`, or `Gemfile.lock`.
+- `docs/SECURITY.md` is marked `published: false`. After the build, `_site/docs/` should be absent.
 - If the local build cannot run, check the GitHub Pages build on the commit instead:
 
 ```bash
