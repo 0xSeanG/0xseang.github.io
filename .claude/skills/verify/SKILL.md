@@ -215,8 +215,21 @@ grep -rnoE 'src="[^"]+"|\]\([^)]+\)' --include=*.md --include=*.html . | grep -v
 - For each `https://` link added or changed in this PR, fetch it and note the status:
 
 ```bash
-git diff origin/master...HEAD | grep '^+' | grep -oE "https?://[^][:space:)'\"\`>,]+" | sed 's/[.,;:]$//' | sort -u | \
-  while read -r u; do printf '%s  %s\n' "$(curl -s -o /dev/null -L -m 20 -A 'Mozilla/5.0' -w '%{http_code}' "$u")" "$u"; done
+python3 - <<'PY'
+import re, subprocess
+diff = subprocess.check_output(["git", "diff", "origin/master...HEAD"], text=True)
+urls = set()
+for line in diff.splitlines():
+    if line.startswith("+") and not line.startswith("+++"):
+        urls.update(re.findall(r"https?://[^\s)\]>'\"`]+", line))
+for u in sorted(urls):
+    u = u.rstrip(".,;:")
+    code = subprocess.check_output(
+        ["curl", "-s", "-o", "/dev/null", "-L", "-m", "20", "-A", "Mozilla/5.0", "-w", "%{http_code}", u],
+        text=True,
+    )
+    print(f"{code}  {u}")
+PY
 ```
 
 - 200 is a pass. Many recipe sites refuse automated requests: 402, 403, 406 and 429 usually mean that, not a broken link. Mark those SKIPPED and say so.
